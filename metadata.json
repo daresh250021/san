@@ -1,0 +1,8 @@
+{
+  "name": "CivicRTO — Vehicle Registration & HashMap Registry",
+  "description": "Official-grade RTO vehicle registration portal featuring O(1) HashMap plate lookup, interactive bucket & collision inspector, ownership transfer ledger, live database persistence, and exportable Java JDBC + MySQL code.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

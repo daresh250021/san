@@ -1,0 +1,414 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'daresh.250021@aiml.ritchennai.edu.in' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRegKey(regKey) {
+      return regKey is string && regKey.size() >= 4 && regKey.size() <= 20 && regKey.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'assignedByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'assignedByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 120 &&
+        data.displayName is string &&
+        data.displayName.size() >= 2 &&
+        data.displayName.size() <= 80 &&
+        data.role in ['officer', 'super_admin'] &&
+        data.assignedByUid == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'action',
+          'targetKey',
+          'summary',
+          'actorUid',
+          'actorEmail',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'action',
+          'targetKey',
+          'summary',
+          'actorUid',
+          'actorEmail',
+          'createdAt'
+        ]) &&
+        data.action in [
+          'ROLE_ASSIGNED',
+          'ROLE_REVOKED',
+          'VEHICLE_UNFLAGGED',
+          'VEHICLE_CORRECTED',
+          'VEHICLE_DECOMMISSIONED',
+          'DEMO_FLEET_PURGED'
+        ] &&
+        data.targetKey is string &&
+        data.targetKey.size() >= 1 &&
+        data.targetKey.size() <= 128 &&
+        data.summary is string &&
+        data.summary.size() >= 3 &&
+        data.summary.size() <= 240 &&
+        data.actorUid is string &&
+        data.actorUid.size() >= 1 &&
+        data.actorUid.size() <= 128 &&
+        data.actorEmail is string &&
+        data.actorEmail.size() >= 3 &&
+        data.actorEmail.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'registrationNumber',
+          'vehicleName',
+          'vehicleType',
+          'fuelType',
+          'manufactureYear',
+          'rtoZone',
+          'ownerName',
+          'ownerCity',
+          'transferCount',
+          'lastTransferDate',
+          'status',
+          'visibility',
+          'isSeededDemo',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'registrationNumber',
+          'vehicleName',
+          'vehicleType',
+          'fuelType',
+          'manufactureYear',
+          'rtoZone',
+          'ownerName',
+          'ownerCity',
+          'transferCount',
+          'lastTransferDate',
+          'status',
+          'visibility',
+          'isSeededDemo',
+          'createdByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.registrationNumber is string &&
+        data.registrationNumber.size() >= 4 &&
+        data.registrationNumber.size() <= 20 &&
+        data.registrationNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.vehicleName is string &&
+        data.vehicleName.size() >= 2 &&
+        data.vehicleName.size() <= 80 &&
+        data.vehicleType in ['Sedan', 'SUV', 'Two-Wheeler', 'Commercial', 'EV'] &&
+        data.fuelType in ['Petrol', 'Diesel', 'Electric', 'Hybrid', 'CNG'] &&
+        data.manufactureYear is int &&
+        data.manufactureYear >= 1980 &&
+        data.manufactureYear <= 2030 &&
+        data.rtoZone is string &&
+        data.rtoZone.size() >= 2 &&
+        data.rtoZone.size() <= 60 &&
+        data.ownerName is string &&
+        data.ownerName.size() >= 2 &&
+        data.ownerName.size() <= 80 &&
+        data.ownerCity is string &&
+        data.ownerCity.size() >= 2 &&
+        data.ownerCity.size() <= 60 &&
+        data.transferCount is int &&
+        data.transferCount >= 0 &&
+        data.transferCount <= 1000 &&
+        data.lastTransferDate is string &&
+        data.lastTransferDate.size() <= 10 &&
+        (data.lastTransferDate == '' || data.lastTransferDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')) &&
+        data.status in ['Active', 'Transferred', 'Flagged'] &&
+        data.visibility == 'public' &&
+        data.isSeededDemo is bool &&
+        data.createdByUid is string &&
+        data.createdByUid.size() >= 1 &&
+        data.createdByUid.size() <= 128 &&
+        data.updatedByUid is string &&
+        data.updatedByUid.size() >= 1 &&
+        data.updatedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateDetails(data, regKey) {
+      return data.keys().hasAll([
+          'registrationNumber',
+          'ownerPhone',
+          'ownerEmail',
+          'ownerAddress',
+          'chassisNumber',
+          'engineNumber',
+          'createdByUid',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'registrationNumber',
+          'ownerPhone',
+          'ownerEmail',
+          'ownerAddress',
+          'chassisNumber',
+          'engineNumber',
+          'createdByUid',
+          'updatedAt'
+        ]) &&
+        data.registrationNumber == regKey &&
+        data.ownerPhone is string &&
+        data.ownerPhone.size() >= 6 &&
+        data.ownerPhone.size() <= 20 &&
+        data.ownerEmail is string &&
+        data.ownerEmail.size() <= 100 &&
+        data.ownerAddress is string &&
+        data.ownerAddress.size() >= 3 &&
+        data.ownerAddress.size() <= 200 &&
+        data.chassisNumber is string &&
+        data.chassisNumber.size() >= 5 &&
+        data.chassisNumber.size() <= 30 &&
+        data.engineNumber is string &&
+        data.engineNumber.size() >= 5 &&
+        data.engineNumber.size() <= 30 &&
+        data.createdByUid is string &&
+        data.createdByUid.size() >= 1 &&
+        data.createdByUid.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransfer(data, regKey) {
+      return data.keys().hasAll([
+          'registrationNumber',
+          'previousOwnerName',
+          'newOwnerName',
+          'newOwnerCity',
+          'transferReason',
+          'transferDate',
+          'transferNumber',
+          'visibility',
+          'approvedByUid',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'registrationNumber',
+          'previousOwnerName',
+          'newOwnerName',
+          'newOwnerCity',
+          'transferReason',
+          'transferDate',
+          'transferNumber',
+          'visibility',
+          'approvedByUid',
+          'createdAt'
+        ]) &&
+        data.registrationNumber == regKey &&
+        data.previousOwnerName is string &&
+        data.previousOwnerName.size() >= 2 &&
+        data.previousOwnerName.size() <= 80 &&
+        data.newOwnerName is string &&
+        data.newOwnerName.size() >= 2 &&
+        data.newOwnerName.size() <= 80 &&
+        data.newOwnerCity is string &&
+        data.newOwnerCity.size() >= 2 &&
+        data.newOwnerCity.size() <= 60 &&
+        data.transferReason in ['Sale', 'Family Transfer', 'Fleet Reassignment', 'Inheritance'] &&
+        data.transferDate is string &&
+        data.transferDate.size() == 10 &&
+        data.transferDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.transferNumber is int &&
+        data.transferNumber >= 1 &&
+        data.transferNumber <= 1000 &&
+        data.visibility == 'public' &&
+        data.approvedByUid is string &&
+        data.approvedByUid.size() >= 1 &&
+        data.approvedByUid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isTransferUpdate(regKey) {
+      return incoming().transferCount == existing().transferCount + 1 &&
+        incoming().status == 'Transferred' &&
+        incoming().lastTransferDate.size() == 10 &&
+        incoming().ownerName != existing().ownerName &&
+        existsAfter(/databases/$(database)/documents/vehicles/$(regKey)/transfers/$('tx_' + string(incoming().transferCount)));
+    }
+
+    function isStatusUpdate() {
+      return existing().status != 'Flagged' &&
+        incoming().status in ['Active', 'Transferred', 'Flagged'] &&
+        incoming().transferCount == existing().transferCount;
+    }
+
+    function isSuperAdminCorrection() {
+      return isSuperAdmin() &&
+        incoming().transferCount == existing().transferCount &&
+        incoming().lastTransferDate == existing().lastTransferDate;
+    }
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() &&
+        isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'assignedByUid', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isSuperAdmin() && isValidId(logId);
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /vehicles/{regKey} {
+      allow get: if isValidRegKey(regKey) && (resource == null || existing().visibility == 'public');
+      allow list: if existing().visibility == 'public';
+      allow create: if isVerifiedUser() &&
+        isValidRegKey(regKey) &&
+        isValidVehicle(incoming()) &&
+        incoming().registrationNumber == regKey &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().transferCount == 0 &&
+        incoming().lastTransferDate == '' &&
+        incoming().status == 'Active' &&
+        incoming().visibility == 'public' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidRegKey(regKey) &&
+        isValidVehicle(incoming()) &&
+        (isSuperAdmin() || existing().createdByUid == request.auth.uid || existing().isSeededDemo == true) &&
+        incoming().registrationNumber == existing().registrationNumber &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().visibility == existing().visibility &&
+        incoming().isSeededDemo == existing().isSeededDemo &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          (isTransferUpdate(regKey) && incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'ownerCity', 'transferCount', 'lastTransferDate', 'status', 'updatedByUid', 'updatedAt'])) ||
+          (isStatusUpdate() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedByUid', 'updatedAt'])) ||
+          (isSuperAdminCorrection() && incoming().diff(existing()).affectedKeys().hasOnly(['vehicleName', 'vehicleType', 'fuelType', 'manufactureYear', 'rtoZone', 'ownerName', 'ownerCity', 'status', 'updatedByUid', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() &&
+        isValidRegKey(regKey) &&
+        (isSuperAdmin() || existing().createdByUid == request.auth.uid);
+
+      match /private/{docId} {
+        allow get: if isVerifiedUser() &&
+          isValidRegKey(regKey) &&
+          docId == 'officerDetails' &&
+          (isSuperAdmin() || get(/databases/$(database)/documents/vehicles/$(regKey)).data.createdByUid == request.auth.uid);
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidRegKey(regKey) &&
+          docId == 'officerDetails' &&
+          isValidPrivateDetails(incoming(), regKey) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/vehicles/$(regKey));
+        allow update: if isVerifiedUser() &&
+          isValidRegKey(regKey) &&
+          docId == 'officerDetails' &&
+          isValidPrivateDetails(incoming(), regKey) &&
+          (isSuperAdmin() || existing().createdByUid == request.auth.uid) &&
+          incoming().registrationNumber == existing().registrationNumber &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['ownerPhone', 'ownerEmail', 'ownerAddress', 'updatedAt']);
+        allow delete: if isVerifiedUser() &&
+          isValidRegKey(regKey) &&
+          docId == 'officerDetails' &&
+          (isSuperAdmin() || existing().createdByUid == request.auth.uid);
+      }
+
+      match /transfers/{transferId} {
+        allow get: if isValidRegKey(regKey) && isValidId(transferId) && (resource == null || existing().visibility == 'public');
+        allow list: if isValidRegKey(regKey) && existing().visibility == 'public';
+        allow create: if isVerifiedUser() &&
+          isValidRegKey(regKey) &&
+          isValidId(transferId) &&
+          isValidTransfer(incoming(), regKey) &&
+          transferId == ('tx_' + string(incoming().transferNumber)) &&
+          incoming().approvedByUid == request.auth.uid &&
+          incoming().visibility == 'public' &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/vehicles/$(regKey)) &&
+          getAfter(/databases/$(database)/documents/vehicles/$(regKey)).data.transferCount == incoming().transferNumber &&
+          getAfter(/databases/$(database)/documents/vehicles/$(regKey)).data.ownerName == incoming().newOwnerName;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
